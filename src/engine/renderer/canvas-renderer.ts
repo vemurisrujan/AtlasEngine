@@ -13,10 +13,17 @@ import type {
   MapDataset
 } from "../geometry/geometry";
 
+import type { AtlasFeatureCollection } from "../geometry/feature";
+
+import {
+  renderGeographicFeatures
+} from "./feature-renderer";
+
 export function renderAtlas(
   canvas: HTMLCanvasElement,
   viewport: Viewport,
-  dataset: MapDataset
+  dataset: MapDataset,
+  featureCollection?: AtlasFeatureCollection
 ): void {
   const context = canvas.getContext("2d");
 
@@ -49,6 +56,14 @@ export function renderAtlas(
 
   // 2. Draw geographic latitude and longitude grid.
   renderGeographicGrid(context, viewport);
+
+  if (featureCollection) {
+    renderGeographicFeatures(
+      context,
+      viewport,
+      featureCollection
+    );
+  }
 
   // 3. Draw roads.
   for (const road of dataset.roads) {
