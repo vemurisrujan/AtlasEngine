@@ -60,6 +60,10 @@ import {
   type GPSFilterOptions
 } from "@/engine/gps/gps-quality";
 
+import type { AtlasFeatureCollection } from "@/engine/geometry/feature";
+
+import { SAMPLE_FEATURE_DATA } from "../engine/geometry/sample-feature-data";
+
 const INITIAL_CENTER: GeoCoordinate = {
   latitude: 17.385,
   longitude: 78.4867
@@ -73,6 +77,8 @@ const EMPTY_DATASET: MapDataset = {
 };
 
 export default function AtlasMap() {
+  const [featureCollection, setFeatureCollection] =
+    useState<AtlasFeatureCollection>(SAMPLE_FEATURE_DATA);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -149,6 +155,25 @@ export default function AtlasMap() {
           setDataset(parsed as MapDataset);
         }
       }
+
+      const savedFeatures = localStorage.getItem(
+        "atlas-feature-data"
+      );
+
+      if (savedFeatures) {
+        const parsedFeatures = JSON.parse(savedFeatures);
+
+        if (
+          parsedFeatures.version === 1 &&
+          typeof parsedFeatures.name === "string" &&
+          Array.isArray(parsedFeatures.layers) &&
+          Array.isArray(parsedFeatures.features)
+        ) {
+          setFeatureCollection(
+            parsedFeatures as AtlasFeatureCollection
+          );
+        }
+      }
     } catch {
       setStatus("Unable to load saved map data");
     }
@@ -165,6 +190,16 @@ export default function AtlasMap() {
       JSON.stringify(dataset)
     );
   }, [dataset, loaded]);
+
+  // Save geographic features and layer visibility locally.
+  useEffect(() => {
+    if (!loaded) return;
+
+    localStorage.setItem(
+      "atlas-feature-data",
+      JSON.stringify(featureCollection)
+    );
+  }, [featureCollection, loaded]);
 
   // Track the actual canvas dimensions.
   useEffect(() => {
@@ -212,10 +247,10 @@ export default function AtlasMap() {
     canvas.width = Math.round(viewport.width * dpr);
     canvas.height = Math.round(viewport.height * dpr);
 
-    renderAtlas(canvas, viewport, renderDataset);
+    renderAtlas(canvas, viewport, renderDataset, featureCollection);
 
     setStatus("Atlas Engine running");
-  }, [viewport, renderDataset]);
+  }, [viewport, renderDataset, featureCollection]);
 
   useEffect(() => {
     try {
@@ -599,7 +634,124 @@ export default function AtlasMap() {
         </button>
       </section>
 
+      <section style={{
+        margin: "0 12px 12px",
+        padding: 14,
+        background: "white",
+        border: "1px solid #bdc8c8",
+        borderRadius: 8
+      }}>
+        <h3 style={{ marginTop: 0 }}>
+          Map Layers
+        </h3>
 
+        <div style={{
+          display: "grid",
+          gap: 10
+        }}>
+          {featureCollection.layers
+            .slice()
+            .sort((a, b) => a.order - b.order)
+            .map((layer, index, sortedLayers) => (
+              <div
+                key={layer.id}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                  padding: 8,
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 6
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={layer.visible}
+                  onChange={event => {
+                    setFeatureCollection(current => ({
+                      ...current,
+                      layers: current.layers.map(item =>
+                        item.id === layer.id
+                          ? {
+                            ...item,
+                            visible: event.target.checked
+                          }
+                          : item
+                      )
+                    }));
+                  }}
+                />
+
+                <span style={{ flex: 1 }}>
+                  {layer.name}
+                </span>
+
+                <button
+                  disabled={index === 0}
+                  onClick={() => {
+                    setFeatureCollection(current => {
+                      const layers = current.layers
+                        .slice()
+                        .sort((a, b) => a.order - b.order);
+
+                      const currentIndex = layers.findIndex(
+                        item => item.id === layer.id
+                      );
+
+                      if (currentIndex <= 0) return current;
+
+                      [layers[currentIndex - 1], layers[currentIndex]] =
+                        [layers[currentIndex], layers[currentIndex - 1]];
+
+                      return {
+                        ...current,
+                        layers: layers.map((item, position) => ({
+                          ...item,
+                          order: position
+                        }))
+                      };
+                    });
+                  }}
+                >
+                  ↑ Move Up
+                </button>
+
+                <button
+                  disabled={index === sortedLayers.length - 1}
+                  onClick={() => {
+                    setFeatureCollection(current => {
+                      const layers = current.layers
+                        .slice()
+                        .sort((a, b) => a.order - b.order);
+
+                      const currentIndex = layers.findIndex(
+                        item => item.id === layer.id
+                      );
+
+                      if (currentIndex < 0 ||
+                        currentIndex >= layers.length - 1) {
+                        return current;
+                      }
+
+                      [layers[currentIndex], layers[currentIndex + 1]] =
+                        [layers[currentIndex + 1], layers[currentIndex]];
+
+                      return {
+                        ...current,
+                        layers: layers.map((item, position) => ({
+                          ...item,
+                          order: position
+                        }))
+                      };
+                    });
+                  }}
+                >
+                  ↓ Move Down
+                </button>
+              </div>
+            ))}
+        </div>
+      </section>
       <section style={{
         margin: "0 12px 12px",
         padding: 16,

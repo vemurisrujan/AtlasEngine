@@ -20,11 +20,14 @@
     "src/engine/gps/gps-storage.ts",
     "src/engine/gps/gps-transfer.ts",
     "src/engine/gps/gps-quality.ts",
+    "src/engine/geometry/feature.ts",
+    "src/engine/geometry/feature-validation.ts",
     "src/tests/coordinates.test.ts",
     "src/tests/gps/gps-validation.test.ts",
     "src/tests/gps/gps-capture.test.ts",
     "src/tests/gps/gps-storage.test.ts",
     "src/tests/gps/gps-transfer.test.ts",
-    "src/tests/gps/gps-quality.test.ts"
+    "src/tests/gps/gps-quality.test.ts",
+    "src/tests/geometry/feature-validation.test.ts"
   ]
 }
