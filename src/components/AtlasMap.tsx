@@ -33,6 +33,33 @@ import type {
 
 import type { MapTool } from "@/types/map";
 
+import {
+  captureCurrentGPSPosition,
+  GPSCaptureError
+} from "@/engine/gps/gps-capture";
+
+import type {
+  GPSObservation
+} from "@/engine/gps/gps-types";
+
+import {
+  getGPSObservations,
+  saveGPSObservation
+} from "@/engine/gps/gps-storage";
+
+import {
+  exportGPSData,
+  importGPSData
+} from "@/engine/gps/gps-transfer";
+
+import {
+  evaluateGPSQuality,
+  classifyGPSAccuracy,
+  filterGPSObservations,
+  DEFAULT_GPS_FILTER_OPTIONS,
+  type GPSFilterOptions
+} from "@/engine/gps/gps-quality";
+
 const INITIAL_CENTER: GeoCoordinate = {
   latitude: 17.385,
   longitude: 78.4867
@@ -48,6 +75,20 @@ const EMPTY_DATASET: MapDataset = {
 export default function AtlasMap() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const [gpsObservations, setGpsObservations] =
+    useState<GPSObservation[]>([]);
+
+  const [gpsFilterOptions, setGpsFilterOptions] =
+    useState<GPSFilterOptions>(DEFAULT_GPS_FILTER_OPTIONS);
+
+  const filteredGPSObservations = filterGPSObservations(
+    gpsObservations,
+    gpsFilterOptions
+  );
+
+  const rejectedGPSObservationCount =
+    gpsObservations.length - filteredGPSObservations.length;
 
   const dragRef = useRef<{
     x: number;
@@ -84,6 +125,11 @@ export default function AtlasMap() {
 
   const [status, setStatus] =
     useState("Initializing Atlas Engine");
+
+  const [gpsObservation, setGpsObservation] =
+    useState<GPSObservation | null>(null);
+
+  const [gpsLoading, setGpsLoading] = useState(false);
 
   // Load saved geographic data.
   useEffect(() => {
@@ -170,6 +216,16 @@ export default function AtlasMap() {
 
     setStatus("Atlas Engine running");
   }, [viewport, renderDataset]);
+
+  useEffect(() => {
+    try {
+      const savedObservations = getGPSObservations();
+      setGpsObservations(savedObservations);
+    } catch (error) {
+      console.error("Unable to load GPS observations:", error);
+      setStatus("Unable to load saved GPS observations");
+    }
+  }, []);
 
   const addPoint = useCallback(
     (coordinate: GeoCoordinate) => {
@@ -374,6 +430,88 @@ export default function AtlasMap() {
     event.target.value = "";
   };
 
+  const handleGPSCapture = async () => {
+    setGpsLoading(true);
+    setStatus("Requesting GPS location...");
+
+    try {
+      const observation = await captureCurrentGPSPosition();
+
+      // Save observation to browser local storage
+      const updatedObservations =
+        saveGPSObservation(observation);
+
+      setGpsObservation(observation);
+      setGpsObservations(updatedObservations);
+
+      setStatus("GPS location captured and saved successfully");
+    } catch (error) {
+      const message =
+        error instanceof GPSCaptureError
+          ? error.message
+          : "Unable to capture or save GPS location.";
+
+      setStatus(message);
+      setGpsObservation(null);
+    } finally {
+      setGpsLoading(false);
+    }
+  };
+
+  const handleGPSExport = () => {
+    try {
+      const json = exportGPSData();
+
+      const blob = new Blob([json], {
+        type: "application/json"
+      });
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = "atlas-gps-observations.json";
+      link.click();
+
+      URL.revokeObjectURL(url);
+
+      setStatus("GPS observations exported successfully");
+    } catch (error) {
+      setStatus(
+        error instanceof Error
+          ? error.message
+          : "GPS export failed"
+      );
+    }
+  };
+
+  const handleGPSImport = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
+    try {
+      const json = await file.text();
+      const result = importGPSData(json);
+
+      setGpsObservations(getGPSObservations());
+
+      setStatus(
+        `GPS import complete: ${result.imported} imported, ${result.skipped} skipped`
+      );
+    } catch (error) {
+      setStatus(
+        error instanceof Error
+          ? error.message
+          : "GPS import failed"
+      );
+    } finally {
+      event.target.value = "";
+    }
+  };
+
   return (
     <main style={{
       minHeight: "100vh",
@@ -459,6 +597,233 @@ export default function AtlasMap() {
         }}>
           Zoom -
         </button>
+      </section>
+
+
+      <section style={{
+        margin: "0 12px 12px",
+        padding: 16,
+        background: "white",
+        border: "1px solid #bdc8c8",
+        borderRadius: 8
+      }}>
+        <h3 style={{ marginTop: 0 }}>
+          GPS Data Collection
+        </h3>
+
+        <button
+          onClick={handleGPSCapture}
+          disabled={gpsLoading}
+        >
+          {gpsLoading ? "Capturing GPS..." : "Capture GPS Location"}
+        </button>
+
+        <div style={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: 8,
+          marginTop: 10
+        }}>
+          <button onClick={handleGPSExport}>
+            Export GPS JSON
+          </button>
+
+          <label style={{ cursor: "pointer" }}>
+            Import GPS JSON
+            <input
+              type="file"
+              accept=".json,application/json"
+              onChange={handleGPSImport}
+              style={{ display: "none" }}
+            />
+          </label>
+        </div>
+
+
+        <div style={{ marginTop: 12, fontSize: 14 }}>
+          <strong>GPS Observation Filtering</strong>
+
+          <div style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+            gap: 8,
+            marginTop: 10
+          }}>
+            <div style={{ padding: 10, border: "1px solid #ddd", borderRadius: 6 }}>
+              <div style={{ fontSize: 12 }}>Total Observations</div>
+              <strong>{gpsObservations.length}</strong>
+            </div>
+
+            <div style={{ padding: 10, border: "1px solid #ddd", borderRadius: 6 }}>
+              <div style={{ fontSize: 12 }}>Accepted</div>
+              <strong style={{ color: "#15803d" }}>
+                {filteredGPSObservations.length}
+              </strong>
+            </div>
+
+            <div style={{ padding: 10, border: "1px solid #ddd", borderRadius: 6 }}>
+              <div style={{ fontSize: 12 }}>Rejected</div>
+              <strong style={{ color: "#dc2626" }}>
+                {rejectedGPSObservationCount}
+              </strong>
+            </div>
+          </div>
+
+          <div style={{ marginTop: 10, fontSize: 12, color: "#555" }}>
+            Maximum accuracy: {DEFAULT_GPS_FILTER_OPTIONS.maximumAccuracy} metres.
+            Minimum distance: {DEFAULT_GPS_FILTER_OPTIONS.minimumDistance} metre.
+          </div>
+
+          <h4 style={{ marginTop: 16 }}>Accepted GPS Observations</h4>
+
+          {filteredGPSObservations.length === 0 ? (
+            <p style={{ fontSize: 13 }}>
+              No observations meet the current filtering criteria.
+            </p>
+          ) : (
+            filteredGPSObservations.map(observation => (
+              <div
+                key={observation.id}
+                style={{
+                  padding: 10,
+                  marginTop: 6,
+                  border: "1px solid #15803d",
+                  borderRadius: 6,
+                  fontSize: 12
+                }}
+              >
+                <strong>
+                  {observation.latitude.toFixed(7)},{" "}
+                  {observation.longitude.toFixed(7)}
+                </strong>
+
+                <div>
+                  Accuracy: {observation.accuracy.toFixed(2)} metres
+                </div>
+
+                <div>
+                  Quality: {classifyGPSAccuracy(observation.accuracy).toUpperCase()}
+                </div>
+
+                <div>
+                  {new Date(observation.timestamp).toLocaleString()}
+                </div>
+              </div>
+            ))
+          )}
+
+          <h4 style={{ marginTop: 16 }}>All Saved Locations</h4>
+
+          {gpsObservations.map(observation => (
+            <div
+              key={observation.id}
+              style={{
+                padding: 8,
+                marginTop: 6,
+                border: "1px solid #ddd",
+                borderRadius: 5,
+                fontSize: 12
+              }}
+            >
+              <div>
+                {observation.latitude.toFixed(7)},{" "}
+                {observation.longitude.toFixed(7)}
+              </div>
+
+              <div>
+                Accuracy: {observation.accuracy.toFixed(2)} metres
+              </div>
+
+              <div>
+                {new Date(observation.timestamp).toLocaleString()}
+              </div>
+            </div>
+          ))}
+        </div>
+
+
+        {gpsObservation && (
+          <div style={{
+            marginTop: 14,
+            display: "grid",
+            gap: 8,
+            fontSize: 13
+          }}>
+            <strong>GPS Observation</strong>
+
+            <div>
+              Latitude: {gpsObservation.latitude.toFixed(7)}
+            </div>
+
+            <div>
+              Longitude: {gpsObservation.longitude.toFixed(7)}
+            </div>
+
+            <div>
+              Accuracy: {gpsObservation.accuracy.toFixed(2)} metres
+            </div>
+
+            <div>
+              Altitude: {gpsObservation.altitude === null
+                ? "Unavailable"
+                : `${gpsObservation.altitude.toFixed(2)} metres`}
+            </div>
+
+            <div>
+              Speed: {gpsObservation.speed === null
+                ? "Unavailable"
+                : `${gpsObservation.speed.toFixed(2)} m/s`}
+            </div>
+
+            <div>
+              Heading: {gpsObservation.heading === null
+                ? "Unavailable"
+                : `${gpsObservation.heading.toFixed(2)}°`}
+            </div>
+
+            <div>
+              Timestamp: {new Date(
+                gpsObservation.timestamp
+              ).toLocaleString()}
+            </div>
+
+            <div>
+              Observation ID: {gpsObservation.id}
+            </div>
+          </div>
+        )}
+
+        {gpsObservation && (() => {
+          const quality = evaluateGPSQuality(
+            gpsObservation,
+            DEFAULT_GPS_FILTER_OPTIONS.maximumAccuracy
+          );
+
+          return (
+            <div className="mt-3 rounded-lg border p-3">
+              <h3 className="font-semibold">GPS Quality Assessment</h3>
+
+              <p>
+                Quality: <strong>{classifyGPSAccuracy(gpsObservation.accuracy).toUpperCase()}</strong>
+              </p>
+
+              <p>
+                Accuracy: {quality.accuracy.toFixed(1)} metres
+              </p>
+
+              <p>
+                Road Survey:{" "}
+                <strong>
+                  {quality.suitableForRoadSurvey ? "Suitable" : "Not suitable"}
+                </strong>
+              </p>
+
+              <p className="text-sm">
+                {quality.reason}
+              </p>
+            </div>
+          );
+        })()}
       </section>
 
       <div
