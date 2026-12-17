@@ -5,6 +5,10 @@ import {
   geographicToScreen
 } from "../viewport";
 
+import {
+  renderGeographicGrid
+} from "./geographic-grid";
+
 import type {
   MapDataset
 } from "../geometry/geometry";
@@ -13,7 +17,7 @@ export function renderAtlas(
   canvas: HTMLCanvasElement,
   viewport: Viewport,
   dataset: MapDataset
-) {
+): void {
   const context = canvas.getContext("2d");
 
   if (!context) {
@@ -22,8 +26,10 @@ export function renderAtlas(
 
   const dpr = window.devicePixelRatio || 1;
 
+  // Configure high-resolution canvas rendering.
   context.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+  // Clear previous frame.
   context.clearRect(
     0,
     0,
@@ -31,7 +37,7 @@ export function renderAtlas(
     viewport.height
   );
 
-  // Background
+  // 1. Draw background.
   context.fillStyle = "#f4f5f1";
 
   context.fillRect(
@@ -41,37 +47,14 @@ export function renderAtlas(
     viewport.height
   );
 
-  // Coordinate grid
-  context.strokeStyle = "#dce1dc";
-  context.lineWidth = 1;
+  // 2. Draw geographic latitude and longitude grid.
+  renderGeographicGrid(context, viewport);
 
-  const gridSize = 64;
-
-  for (
-    let x = 0;
-    x < viewport.width;
-    x += gridSize
-  ) {
-    context.beginPath();
-    context.moveTo(x, 0);
-    context.lineTo(x, viewport.height);
-    context.stroke();
-  }
-
-  for (
-    let y = 0;
-    y < viewport.height;
-    y += gridSize
-  ) {
-    context.beginPath();
-    context.moveTo(0, y);
-    context.lineTo(viewport.width, y);
-    context.stroke();
-  }
-
-  // Draw roads
+  // 3. Draw roads.
   for (const road of dataset.roads) {
-    if (road.coordinates.length < 2) continue;
+    if (road.coordinates.length < 2) {
+      continue;
+    }
 
     context.beginPath();
 
@@ -88,18 +71,20 @@ export function renderAtlas(
       }
     });
 
+    // Road outer casing.
     context.strokeStyle = "#ffffff";
     context.lineWidth = 5;
     context.lineCap = "round";
     context.lineJoin = "round";
     context.stroke();
 
+    // Road inner line.
     context.strokeStyle = "#64748b";
     context.lineWidth = 2;
     context.stroke();
   }
 
-  // Draw points
+  // 4. Draw geographic points.
   for (const point of dataset.points) {
     const screen = geographicToScreen(
       point.coordinate,
@@ -107,7 +92,14 @@ export function renderAtlas(
     );
 
     context.beginPath();
-    context.arc(screen.x, screen.y, 5, 0, Math.PI * 2);
+
+    context.arc(
+      screen.x,
+      screen.y,
+      5,
+      0,
+      Math.PI * 2
+    );
 
     context.fillStyle = "#dc493d";
     context.fill();
@@ -116,8 +108,10 @@ export function renderAtlas(
     context.lineWidth = 2;
     context.stroke();
 
+    // Point label.
     context.fillStyle = "#202b35";
     context.font = "12px Arial";
+
     context.fillText(
       point.name,
       screen.x + 9,

@@ -60,7 +60,7 @@ export function worldToGeographic(
   }
 
   const longitude =
-    ((x * 360 + 180) % 360 + 360) % 360 - 180;
+  ((x * 360) % 360 + 360) % 360 - 180;
 
   const boundedY = Math.max(0, Math.min(1, y));
 

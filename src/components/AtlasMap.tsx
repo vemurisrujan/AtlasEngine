@@ -64,6 +64,11 @@ export default function AtlasMap() {
     height: 600
   });
 
+  const centerCoordinate = useMemo(
+    () => worldToGeographic(viewport.center),
+    [viewport.center]
+  );
+
   const [dataset, setDataset] =
     useState<MapDataset>(EMPTY_DATASET);
 
@@ -508,10 +513,15 @@ export default function AtlasMap() {
           Tool: {tool}
         </span>
 
+        <span>
+          Center: {centerCoordinate.latitude.toFixed(6)},
+          {centerCoordinate.longitude.toFixed(6)}
+        </span>
+
         {cursor && (
           <span>
-            Lat: {cursor.latitude.toFixed(6)}
-            {" "}Lon: {cursor.longitude.toFixed(6)}
+            Mouse: {cursor.latitude.toFixed(6)},
+            {cursor.longitude.toFixed(6)}
           </span>
         )}
       </footer>

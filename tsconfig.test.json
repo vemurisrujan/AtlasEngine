@@ -1,0 +1,18 @@
+
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "rootDir": "src",
+    "outDir": ".test-dist",
+    "types": ["node"]
+  },
+  "include": [
+    "src/engine/coordinates.ts",
+    "src/tests/coordinates.test.ts"
+  ]
+}
