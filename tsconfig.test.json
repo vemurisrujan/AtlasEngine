@@ -1,4 +1,3 @@
-
 {
   "compilerOptions": {
     "target": "ES2022",
@@ -9,10 +8,23 @@
     "skipLibCheck": true,
     "rootDir": "src",
     "outDir": ".test-dist",
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
   "include": [
     "src/engine/coordinates.ts",
-    "src/tests/coordinates.test.ts"
+    "src/engine/gps/gps-types.ts",
+    "src/engine/gps/gps-validation.ts",
+    "src/engine/gps/gps-capture.ts",
+    "src/engine/gps/gps-storage.ts",
+    "src/engine/gps/gps-transfer.ts",
+    "src/engine/gps/gps-quality.ts",
+    "src/tests/coordinates.test.ts",
+    "src/tests/gps/gps-validation.test.ts",
+    "src/tests/gps/gps-capture.test.ts",
+    "src/tests/gps/gps-storage.test.ts",
+    "src/tests/gps/gps-transfer.test.ts",
+    "src/tests/gps/gps-quality.test.ts"
   ]
 }
